@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Events — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Events</span></div>
+    <h1>Explore Events</h1>
+    <p>Discover and book tickets for the best events happening near you.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin-bottom:2rem">
+      <div class="searchbar" style="margin:0;flex:1;min-width:280px">
+        <input type="text" id="searchInput" placeholder="Search events by name...">
+        <select id="categoryFilter">
+          <option value="">All categories</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="applyFilters()">Search</button>
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="clearFilters()">Clear filters</button>
+    </div>
+
+    <div class="cat-row" id="catRow" style="margin-bottom:2rem"></div>
+
+    <div id="eventsGrid" class="event-grid">
+      <div class="skeleton" style="height:340px"></div>
+      <div class="skeleton" style="height:340px"></div>
+      <div class="skeleton" style="height:340px"></div>
+    </div>
+    <div id="resultCount" style="margin-top:1.5rem;color:var(--neutral-500);font-size:0.9rem"></div>
+  </div>
+</section>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("events");
+
+let allEvents = [];
+let allCategories = [];
+
+async function loadEvents() {
+  try {
+    const [events, categories] = await Promise.all([
+      apiGet("/events/"),
+      apiGet("/events/categories/"),
+    ]);
+    allEvents = events;
+    allCategories = categories;
+    const sel = document.getElementById("categoryFilter");
+    categories.forEach(c => { const o = document.createElement("option"); o.value = c; o.textContent = c; sel.appendChild(o); });
+    const catIcons = {"Music Concert":"🎵","Workshop":"🛠️","Conference":"🎤","Seminar":"📚","Sports":"🏏","Cultural Event":"🪔","Comedy Show":"😂"};
+    document.getElementById("catRow").innerHTML =
+      `<span class="cat-pill active" onclick="setCategory('')">All</span>` +
+      categories.map(c => `<span class="cat-pill" onclick="setCategory('${c}')">${catIcons[c]||"🎟️"} ${c}</span>`).join("");
+    const qCat = getQuery("category");
+    const qSearch = getQuery("search");
+    if (qCat) { sel.value = qCat; }
+    if (qSearch) { document.getElementById("searchInput").value = qSearch; }
+    render();
+  } catch (e) {
+    document.getElementById("eventsGrid").innerHTML = `<div class="empty"><div class="ic">⚠️</div>Could not load events.</div>`;
+  }
+}
+
+function setCategory(c) {
+  document.getElementById("categoryFilter").value = c;
+  render();
+  document.querySelectorAll(".cat-pill").forEach(p => p.classList.remove("active"));
+  event.target && event.target.classList && event.target.classList.add("active");
+}
+
+function applyFilters() { render(); }
+function clearFilters() {
+  document.getElementById("searchInput").value = "";
+  document.getElementById("categoryFilter").value = "";
+  render();
+}
+
+function render() {
+  const q = document.getElementById("searchInput").value.toLowerCase().trim();
+  const cat = document.getElementById("categoryFilter").value;
+  let filtered = allEvents;
+  if (cat) filtered = filtered.filter(e => e.category === cat);
+  if (q) filtered = filtered.filter(e => e.event_name.toLowerCase().includes(q) || (e.venue||"").toLowerCase().includes(q));
+  const grid = document.getElementById("eventsGrid");
+  document.getElementById("resultCount").textContent = `${filtered.length} event${filtered.length !== 1 ? "s" : ""} found`;
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="empty"><div class="ic">🔍</div>No events match your search. Try different filters.</div>`;
+    return;
+  }
+  grid.innerHTML = filtered.map(e => {
+    const img = e.image_url || placeholderImg(e.event_id);
+    return `
+    <article class="event-card">
+      <div class="poster">
+        <img src="${img}" alt="${escapeHtml(e.event_name)}" loading="lazy">
+        <span class="cat-badge">${escapeHtml(e.category)}</span>
+        <span class="price-badge">${formatMoney(e.ticket_price)}</span>
+      </div>
+      <div class="body">
+        <h3>${escapeHtml(e.event_name)}</h3>
+        <div class="meta">
+          <div class="row">📅 ${formatDate(e.event_date)} · ${formatTime(e.event_time)}</div>
+          <div class="row">📍 ${escapeHtml(e.venue)}</div>
+          <div class="row">🎤 ${escapeHtml(e.organizer_name)}</div>
+        </div>
+        <div class="tickets-left">${e.available_tickets} tickets left</div>
+        <div class="actions">
+          <a href="event_details.html?id=${e.event_id}" class="btn btn-ghost btn-sm">Details</a>
+          <a href="booking.html?event_id=${e.event_id}" class="btn btn-primary btn-sm">Book Now</a>
+        </div>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+document.getElementById("searchInput").addEventListener("input", render);
+document.getElementById("categoryFilter").addEventListener("change", render);
+loadEvents();
+</script>
+</body>
+</html>

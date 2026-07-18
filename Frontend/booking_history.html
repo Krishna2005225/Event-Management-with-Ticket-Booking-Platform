@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Booking History — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>My Bookings</span></div>
+    <h1>Booking History</h1>
+    <p>View and manage all your event bookings.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="tabs">
+      <div class="tab active" data-tab="upcoming" onclick="switchTab('upcoming')">Upcoming Events</div>
+      <div class="tab" data-tab="past" onclick="switchTab('past')">Past Events</div>
+      <div class="tab" data-tab="all" onclick="switchTab('all')">All Bookings</div>
+    </div>
+
+    <div class="tab-pane active" id="tab-upcoming"><div id="upcomingList"></div></div>
+    <div class="tab-pane" id="tab-past"><div id="pastList"></div></div>
+    <div class="tab-pane" id="tab-all"><div id="allList"></div></div>
+  </div>
+</section>
+
+<!-- Ticket modal -->
+<div class="modal-overlay" id="ticketModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Your E-Ticket</h3><button class="modal-close" onclick="document.getElementById('ticketModal').classList.remove('show')">×</button></div>
+    <div class="modal-body" id="ticketBody"></div>
+  </div>
+</div>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("history");
+let myBookings = [];
+let myPayments = [];
+let eventsMap = {};
+
+async function loadHistory() {
+  if (!requireAuth()) return;
+  const user = currentUser();
+  try {
+    const [bookings, payments, events] = await Promise.all([
+      apiGet("/bookings/", { user_name: user.full_name }),
+      apiGet("/payments/", { user_name: user.full_name }),
+      apiGet("/events/"),
+    ]);
+    myBookings = bookings;
+    myPayments = payments;
+    events.forEach(e => eventsMap[e.event_name] = e);
+    render();
+  } catch (e) {
+    document.getElementById("allList").innerHTML = `<div class="empty"><div class="ic">⚠️</div>Could not load bookings.</div>`;
+  }
+}
+
+function statusBadge(s) {
+  if (s === "Confirmed") return `<span class="badge badge-success">● ${s}</span>`;
+  if (s === "Pending") return `<span class="badge badge-warning">● ${s}</span>`;
+  return `<span class="badge badge-error">● ${s}</span>`;
+}
+function payBadge(s) {
+  if (s === "Success") return `<span class="badge badge-success">${s}</span>`;
+  if (s === "Pending") return `<span class="badge badge-warning">${s}</span>`;
+  return `<span class="badge badge-error">${s}</span>`;
+}
+
+function bookingCard(b) {
+  const event = eventsMap[b.event_name] || {};
+  const img = event.image_url || placeholderImg(b.booking_id);
+  const payment = myPayments.find(p => String(p.booking_id) === String(b.booking_id));
+  const today = new Date().toISOString().slice(0, 10);
+  const isUpcoming = (event.event_date || b.booking_date) >= today;
+  return `
+  <div class="event-card" style="margin-bottom:1rem">
+    <div style="display:grid;grid-template-columns:160px 1fr;gap:0">
+      <div style="height:100%;min-height:160px;overflow:hidden"><img src="${img}" style="width:100%;height:100%;object-fit:cover"></div>
+      <div class="body" style="padding:1.5rem">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:0.5rem">
+          <div>
+            <h3>${escapeHtml(b.event_name)}</h3>
+            <div class="meta" style="margin-top:0.3rem">
+              <div class="row">📅 ${formatDate(event.event_date || b.booking_date)}</div>
+              <div class="row">🎟️ ${b.number_of_tickets} ticket${b.number_of_tickets !== 1 ? "s" : ""} · ${formatMoney(b.total_amount)}</div>
+              <div class="row">📍 ${escapeHtml(event.venue || "—")}</div>
+            </div>
+          </div>
+          <div style="text-align:right">
+            <div style="margin-bottom:0.4rem">${statusBadge(b.booking_status)}</div>
+            ${payment ? `<div>${payBadge(payment.payment_status)}</div>` : `<span class="badge badge-neutral">No payment</span>`}
+          </div>
+        </div>
+        <div class="actions" style="margin-top:0.8rem">
+          <button class="btn btn-outline btn-sm" onclick="showTicket(${b.booking_id})">View E-Ticket</button>
+          ${b.booking_status !== "Cancelled" ? `<button class="btn btn-ghost btn-sm" onclick="cancelBooking(${b.booking_id})">Cancel</button>` : ""}
+          <button class="btn btn-danger btn-sm" onclick="deleteBooking(${b.booking_id})">Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  const today = new Date().toISOString().slice(0, 10);
+  const upcoming = myBookings.filter(b => (eventsMap[b.event_name]||{}).event_date >= today && b.booking_status !== "Cancelled");
+  const past = myBookings.filter(b => (eventsMap[b.event_name]||{}).event_date < today);
+  document.getElementById("upcomingList").innerHTML = upcoming.length ? upcoming.map(bookingCard).join("") : `<div class="empty"><div class="ic">📅</div>No upcoming events.</div>`;
+  document.getElementById("pastList").innerHTML = past.length ? past.map(bookingCard).join("") : `<div class="empty"><div class="ic">📜</div>No past events.</div>`;
+  document.getElementById("allList").innerHTML = myBookings.length ? myBookings.map(bookingCard).join("") : `<div class="empty"><div class="ic">🎟️</div>No bookings yet. <a href="events.html">Browse events</a></div>`;
+}
+
+function switchTab(tab) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tab));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+  document.getElementById("tab-" + tab).classList.add("active");
+}
+
+function showTicket(id) {
+  const b = myBookings.find(x => x.booking_id === id);
+  if (!b) return;
+  const event = eventsMap[b.event_name] || {};
+  const seats = JSON.parse(localStorage.getItem("ems_seats_" + id) || "[]");
+  const payment = myPayments.find(p => String(p.booking_id) === String(id));
+  const qrText = `EVENTHUB|${b.booking_id}|${b.event_name}|${b.user_name}|${b.number_of_tickets}`;
+  document.getElementById("ticketBody").innerHTML = `
+    <div class="ticket-card">
+      <div class="top">
+        <span class="badge ${b.booking_status === "Confirmed" ? "badge-success" : "badge-warning"}" style="background:rgba(255,255,255,0.2);color:#fff">${b.booking_status}</span>
+        <h3 style="margin-top:0.5rem">${escapeHtml(b.event_name)}</h3>
+        <p>Booking #${b.booking_id}</p>
+      </div>
+      <div class="notch"><div class="divider-line"></div></div>
+      <div class="qr">${generateQrSvg(qrText, 160)}</div>
+      <div style="padding:1.5rem">
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Name</span><strong>${escapeHtml(b.user_name)}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Date</span><strong>${formatDate(event.event_date || b.booking_date)}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Time</span><strong>${formatTime(event.event_time)}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Venue</span><strong>${escapeHtml(event.venue || "—")}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Seats</span><strong>${seats.join(", ") || "N/A"}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Tickets</span><strong>${b.number_of_tickets}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Amount</span><strong>${formatMoney(b.total_amount)}</strong></div>
+        ${payment ? `<div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Txn ID</span><strong>${payment.transaction_id}</strong></div>` : ""}
+      </div>
+    </div>`;
+  document.getElementById("ticketModal").classList.add("show");
+}
+
+async function cancelBooking(id) {
+  if (!confirm("Cancel this booking? Tickets will be restored.")) return;
+  try {
+    await apiPut(`/bookings/update/${id}/`, { booking_status: "Cancelled" });
+    toast("Booking cancelled", "success");
+    loadHistory();
+  } catch (e) { toast("Could not cancel", "error"); }
+}
+
+async function deleteBooking(id) {
+  if (!confirm("Delete this booking permanently?")) return;
+  try {
+    await apiDelete(`/bookings/delete/${id}/`);
+    localStorage.removeItem("ems_seats_" + id);
+    toast("Booking deleted", "success");
+    loadHistory();
+  } catch (e) { toast("Could not delete", "error"); }
+}
+
+loadHistory();
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+.env/
+env/
+
+# Django
+*.log
+db.sqlite3
+media/
+staticfiles/
+
+# VSCode
+.vscode/
+
+# OSX
+.DS_Store
+
+# Node
+node_modules/
+
+# Misc
+*.egg-info/
+.Python
+
+# IDE
+.idea/
+
+# Coverage
+htmlcov/
+.coverage
+
+# PyInstaller
+dist/
+build/
+
+# Secrets
+.env
+
+# Frontend dev server
+*.pid

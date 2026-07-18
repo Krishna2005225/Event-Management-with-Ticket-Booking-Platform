@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Admin</span></div>
+    <h1>Admin Dashboard</h1>
+    <p>Manage users, events, venues, bookings, and payments.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="dash-grid">
+      <div class="dash-side">
+        <div class="item active" data-m="users" onclick="switchModule('users')"><div class="ic">👥</div> Users</div>
+        <div class="item" data-m="events" onclick="switchModule('events')"><div class="ic">🎪</div> Events</div>
+        <div class="item" data-m="venues" onclick="switchModule('venues')"><div class="ic">📍</div> Venues</div>
+        <div class="item" data-m="bookings" onclick="switchModule('bookings')"><div class="ic">🎟️</div> Bookings</div>
+        <div class="item" data-m="payments" onclick="switchModule('payments')"><div class="ic">💳</div> Payments</div>
+      </div>
+      <div>
+        <div class="stat-grid" id="statGrid"></div>
+        <div id="moduleArea"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Generic modal -->
+<div class="modal-overlay" id="adminModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="adminModalTitle">Edit</h3><button class="modal-close" onclick="document.getElementById('adminModal').classList.remove('show')">×</button></div>
+    <div class="modal-body" id="adminModalBody"></div>
+  </div>
+</div>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("admin");
+let data = {};
+let currentModule = "users";
+
+async function loadAdmin() {
+  try {
+    data = await apiGet("/dashboard/admin/");
+    document.getElementById("statGrid").innerHTML = `
+      <div class="stat-card primary"><div class="ic">👥</div><div class="num">${data.users.length}</div><div class="lbl">Users</div></div>
+      <div class="stat-card accent"><div class="ic">🎪</div><div class="num">${data.events.length}</div><div class="lbl">Events</div></div>
+      <div class="stat-card success"><div class="ic">📍</div><div class="num">${data.venues.length}</div><div class="lbl">Venues</div></div>
+      <div class="stat-card warning"><div class="ic">🎟️</div><div class="num">${data.bookings.length}</div><div class="lbl">Bookings</div></div>`;
+    switchModule("users");
+  } catch (e) { toast("Could not load admin data", "error"); }
+}
+
+function switchModule(m) {
+  currentModule = m;
+  document.querySelectorAll(".dash-side .item").forEach(i => i.classList.toggle("active", i.dataset.m === m));
+  renderModule();
+}
+
+function renderModule() {
+  const area = document.getElementById("moduleArea");
+  const titles = { users: "User Management", events: "Event Management", venues: "Venue Management", bookings: "Booking Management", payments: "Payment Management" };
+  let html = `<div class="section-head" style="margin-top:1rem"><div><div class="eyebrow">Manage</div><h2>${titles[currentModule]}</h2></div>`;
+  if (currentModule === "users") html += `<button class="btn btn-primary" onclick="openUserModal()">+ Add User</button>`;
+  if (currentModule === "venues") html += `<button class="btn btn-primary" onclick="openVenueModal()">+ Add Venue</button>`;
+  html += `</div><div class="table-wrap"><table><thead>`;
+  if (currentModule === "users") html += `<tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>City</th><th>Actions</th></tr>`;
+  if (currentModule === "events") html += `<tr><th>ID</th><th>Event</th><th>Category</th><th>Date</th><th>Price</th><th>Tickets</th><th>Actions</th></tr>`;
+  if (currentModule === "venues") html += `<tr><th>ID</th><th>Venue</th><th>Location</th><th>City</th><th>Capacity</th><th>Contact</th><th>Actions</th></tr>`;
+  if (currentModule === "bookings") html += `<tr><th>ID</th><th>User</th><th>Event</th><th>Date</th><th>Tickets</th><th>Amount</th><th>Status</th><th>Actions</th></tr>`;
+  if (currentModule === "payments") html += `<tr><th>ID</th><th>Booking</th><th>User</th><th>Amount</th><th>Method</th><th>Status</th><th>Txn ID</th><th>Actions</th></tr>`;
+  html += `</thead><tbody>`;
+  if (currentModule === "users") data.users.forEach(u => { html += `<tr><td>#${u.user_id}</td><td>${escapeHtml(u.full_name)}</td><td>${escapeHtml(u.email)}</td><td>${escapeHtml(u.phone)}</td><td>${escapeHtml(u.city)}</td><td><button class="btn btn-ghost btn-sm" onclick="openUserModal(${u.user_id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="del('users',${u.user_id})">Delete</button></td></tr>`; });
+  if (currentModule === "events") data.events.forEach(e => { html += `<tr><td>#${e.event_id}</td><td>${escapeHtml(e.event_name)}</td><td><span class="badge badge-primary">${escapeHtml(e.category)}</span></td><td>${formatDate(e.event_date)}</td><td>${formatMoney(e.ticket_price)}</td><td>${e.available_tickets}</td><td><button class="btn btn-danger btn-sm" onclick="del('events',${e.event_id})">Delete</button></td></tr>`; });
+  if (currentModule === "venues") data.venues.forEach(v => { html += `<tr><td>#${v.venue_id}</td><td>${escapeHtml(v.venue_name)}</td><td>${escapeHtml(v.location)}</td><td>${escapeHtml(v.city)}</td><td>${v.capacity}</td><td>${escapeHtml(v.contact_person)}</td><td><button class="btn btn-ghost btn-sm" onclick="openVenueModal(${v.venue_id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="del('venues',${v.venue_id})">Delete</button></td></tr>`; });
+  if (currentModule === "bookings") data.bookings.forEach(b => { html += `<tr><td>#${b.booking_id}</td><td>${escapeHtml(b.user_name)}</td><td>${escapeHtml(b.event_name)}</td><td>${formatDate(b.booking_date)}</td><td>${b.number_of_tickets}</td><td>${formatMoney(b.total_amount)}</td><td>${b.booking_status === "Confirmed" ? `<span class="badge badge-success">Confirmed</span>` : b.booking_status === "Cancelled" ? `<span class="badge badge-error">Cancelled</span>` : `<span class="badge badge-warning">Pending</span>`}</td><td><button class="btn btn-danger btn-sm" onclick="del('bookings',${b.booking_id})">Delete</button></td></tr>`; });
+  if (currentModule === "payments") data.payments.forEach(p => { html += `<tr><td>#${p.payment_id}</td><td>#${p.booking_id}</td><td>${escapeHtml(p.user_name)}</td><td>${formatMoney(p.amount)}</td><td>${escapeHtml(p.payment_method)}</td><td>${p.payment_status === "Success" ? `<span class="badge badge-success">Success</span>` : p.payment_status === "Pending" ? `<span class="badge badge-warning">Pending</span>` : `<span class="badge badge-error">Failed</span>`}</td><td>${escapeHtml(p.transaction_id)}</td><td><button class="btn btn-danger btn-sm" onclick="del('payments',${p.payment_id})">Delete</button></td></tr>`; });
+  const empty = data[currentModule].length === 0;
+  if (empty) html += `<tr><td colspan="8" style="text-align:center;color:var(--neutral-500)">No records</td></tr>`;
+  html += `</tbody></table></div>`;
+  area.innerHTML = html;
+}
+
+async function del(module, id) {
+  if (!confirm("Delete this record?")) return;
+  try {
+    await apiDelete(`/${module}/delete/${id}/`);
+    toast("Deleted", "success");
+    data = await apiGet("/dashboard/admin/");
+    renderModule();
+    document.getElementById("statGrid").children[0] && (document.getElementById("statGrid").innerHTML = `<div class="stat-card primary"><div class="ic">👥</div><div class="num">${data.users.length}</div><div class="lbl">Users</div></div><div class="stat-card accent"><div class="ic">🎪</div><div class="num">${data.events.length}</div><div class="lbl">Events</div></div><div class="stat-card success"><div class="ic">📍</div><div class="num">${data.venues.length}</div><div class="lbl">Venues</div></div><div class="stat-card warning"><div class="ic">🎟️</div><div class="num">${data.bookings.length}</div><div class="lbl">Bookings</div></div>`);
+  } catch (e) { toast("Delete failed", "error"); }
+}
+
+function openUserModal(id) {
+  const u = id ? data.users.find(x => x.user_id === id) : {};
+  document.getElementById("adminModalTitle").textContent = id ? "Edit User" : "Add User";
+  document.getElementById("adminModalBody").innerHTML = `
+    <div id="modalAlert"></div>
+    <div class="form-group"><label>Full name</label><input class="form-control" id="uName" value="${escapeHtml(u.full_name||"")}"></div>
+    <div class="form-group"><label>Email</label><input class="form-control" id="uEmail" value="${escapeHtml(u.email||"")}"></div>
+    <div class="form-row"><div class="form-group"><label>Phone</label><input class="form-control" id="uPhone" value="${escapeHtml(u.phone||"")}"></div><div class="form-group"><label>City</label><input class="form-control" id="uCity" value="${escapeHtml(u.city||"")}"></div></div>
+    <div class="form-group"><label>Password</label><input class="form-control" id="uPass" value="${escapeHtml(u.password||"")}"></div>
+    <button class="btn btn-primary btn-block" onclick="saveUser(${id||0})">Save</button>`;
+  document.getElementById("adminModal").classList.add("show");
+}
+async function saveUser(id) {
+  try {
+    const payload = { full_name: uName.value, email: uEmail.value, phone: uPhone.value, city: uCity.value, password: uPass.value };
+    if (id) await apiPut(`/users/update/${id}/`, payload); else await apiPost("/users/add/", payload);
+    toast("User saved", "success");
+    document.getElementById("adminModal").classList.remove("show");
+    data = await apiGet("/dashboard/admin/"); renderModule();
+  } catch (e) { document.getElementById("modalAlert").innerHTML = `<div class="alert alert-error">${e.error||"Failed"}</div>`; }
+}
+
+function openVenueModal(id) {
+  const v = id ? data.venues.find(x => x.venue_id === id) : {};
+  document.getElementById("adminModalTitle").textContent = id ? "Edit Venue" : "Add Venue";
+  document.getElementById("adminModalBody").innerHTML = `
+    <div id="modalAlert"></div>
+    <div class="form-group"><label>Venue name</label><input class="form-control" id="vName" value="${escapeHtml(v.venue_name||"")}"></div>
+    <div class="form-row"><div class="form-group"><label>Location</label><input class="form-control" id="vLoc" value="${escapeHtml(v.location||"")}"></div><div class="form-group"><label>City</label><input class="form-control" id="vCity" value="${escapeHtml(v.city||"")}"></div></div>
+    <div class="form-row"><div class="form-group"><label>Capacity</label><input class="form-control" id="vCap" type="number" value="${v.capacity||""}"></div><div class="form-group"><label>Contact person</label><input class="form-control" id="vContact" value="${escapeHtml(v.contact_person||"")}"></div></div>
+    <button class="btn btn-primary btn-block" onclick="saveVenue(${id||0})">Save</button>`;
+  document.getElementById("adminModal").classList.add("show");
+}
+async function saveVenue(id) {
+  try {
+    const payload = { venue_name: vName.value, location: vLoc.value, city: vCity.value, capacity: vCap.value, contact_person: vContact.value };
+    if (id) await apiPut(`/venues/update/${id}/`, payload); else await apiPost("/venues/add/", payload);
+    toast("Venue saved", "success");
+    document.getElementById("adminModal").classList.remove("show");
+    data = await apiGet("/dashboard/admin/"); renderModule();
+  } catch (e) { document.getElementById("modalAlert").innerHTML = `<div class="alert alert-error">${e.error||"Failed"}</div>`; }
+}
+
+loadAdmin();
+</script>
+</body>
+</html>

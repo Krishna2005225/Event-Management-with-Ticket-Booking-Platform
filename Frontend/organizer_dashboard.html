@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Organizer Dashboard — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Organizer</span></div>
+    <h1>Organizer Dashboard</h1>
+    <p>Manage your events, track ticket sales, and monitor revenue.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="dash-grid">
+      <div class="dash-side">
+        <div class="item active"><div class="ic">📊</div> Overview</div>
+        <div class="item" onclick="openEventModal()"><div class="ic">➕</div> Create Event</div>
+        <div class="item" onclick="location.href='events.html'"><div class="ic">🔍</div> Browse Events</div>
+        <div class="item" onclick="location.href='admin_dashboard.html'"><div class="ic">⚙️</div> Admin Panel</div>
+      </div>
+      <div>
+        <div class="stat-grid" id="statGrid"></div>
+
+        <div class="section-head" style="margin-top:1rem">
+          <div><div class="eyebrow">Your events</div><h2>Event Management</h2></div>
+          <button class="btn btn-primary" onclick="openEventModal()">+ Create Event</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Event</th><th>Category</th><th>Date</th><th>Price</th><th>Tickets Left</th><th>Actions</th></tr></thead>
+            <tbody id="eventTable"></tbody>
+          </table>
+        </div>
+
+        <div class="section-head" style="margin-top:2rem"><div><div class="eyebrow">Coming up</div><h2>Upcoming Events</h2></div></div>
+        <div id="upcomingGrid" class="event-grid"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Event modal -->
+<div class="modal-overlay" id="eventModal">
+  <div class="modal">
+    <div class="modal-head"><h3 id="eventModalTitle">Create Event</h3><button class="modal-close" onclick="closeEventModal()">×</button></div>
+    <div class="modal-body">
+      <div id="eventAlert"></div>
+      <input type="hidden" id="evId">
+      <div class="form-group"><label>Event name</label><input class="form-control" id="evName"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Category</label><select class="form-control" id="evCategory"></select></div>
+        <div class="form-group"><label>Organizer</label><input class="form-control" id="evOrganizer"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Date</label><input class="form-control" id="evDate" type="date"></div>
+        <div class="form-group"><label>Time</label><input class="form-control" id="evTime" type="time"></div>
+      </div>
+      <div class="form-group"><label>Venue</label><select class="form-control" id="evVenue"></select></div>
+      <div class="form-row">
+        <div class="form-group"><label>Ticket price (₹)</label><input class="form-control" id="evPrice" type="number"></div>
+        <div class="form-group"><label>Available tickets</label><input class="form-control" id="evTickets" type="number"></div>
+      </div>
+      <div class="form-group"><label>Description</label><textarea class="form-control" id="evDesc"></textarea></div>
+      <div class="form-group"><label>Image URL (optional)</label><input class="form-control" id="evImage" placeholder="https://..."></div>
+      <button class="btn btn-primary btn-block" id="saveEventBtn" onclick="saveEvent()">Save Event</button>
+    </div>
+  </div>
+</div>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("organizer");
+let events = [], venues = [], categories = [];
+
+async function loadDashboard() {
+  try {
+    const [dash, evs, vens, cats] = await Promise.all([
+      apiGet("/dashboard/organizer/"),
+      apiGet("/events/"),
+      apiGet("/venues/"),
+      apiGet("/events/categories/"),
+    ]);
+    events = evs; venues = vens; categories = cats;
+    document.getElementById("statGrid").innerHTML = `
+      <div class="stat-card primary"><div class="ic">🎪</div><div class="num">${dash.total_events}</div><div class="lbl">Total Events</div></div>
+      <div class="stat-card accent"><div class="ic">🎟️</div><div class="num">${dash.tickets_sold}</div><div class="lbl">Tickets Sold</div></div>
+      <div class="stat-card success"><div class="ic">💰</div><div class="num">${formatMoney(dash.revenue)}</div><div class="lbl">Revenue</div></div>
+      <div class="stat-card warning"><div class="ic">📅</div><div class="num">${dash.upcoming_events.length}</div><div class="lbl">Upcoming</div></div>`;
+    document.getElementById("eventTable").innerHTML = events.length ? events.map(e => `
+      <tr><td>#${e.event_id}</td><td>${escapeHtml(e.event_name)}</td><td><span class="badge badge-primary">${escapeHtml(e.category)}</span></td><td>${formatDate(e.event_date)}</td><td>${formatMoney(e.ticket_price)}</td><td>${e.available_tickets}</td><td><button class="btn btn-ghost btn-sm" onclick="editEvent(${e.event_id})">Edit</button> <button class="btn btn-danger btn-sm" onclick="deleteEvent(${e.event_id})">Delete</button></td></tr>`).join("") : `<tr><td colspan="7" style="text-align:center;color:var(--neutral-500)">No events yet</td></tr>`;
+    document.getElementById("upcomingGrid").innerHTML = dash.upcoming_events.length ? dash.upcoming_events.map(e => {
+      const img = e.image_url || placeholderImg(e.event_id);
+      return `<article class="event-card"><div class="poster"><img src="${img}" alt="${escapeHtml(e.event_name)}"><span class="cat-badge">${escapeHtml(e.category)}</span><span class="price-badge">${formatMoney(e.ticket_price)}</span></div><div class="body"><h3>${escapeHtml(e.event_name)}</h3><div class="meta"><div class="row">📅 ${formatDate(e.event_date)} · ${formatTime(e.event_time)}</div><div class="row">📍 ${escapeHtml(e.venue)}</div></div><div class="tickets-left">${e.available_tickets} tickets left</div></div></article>`;
+    }).join("") : `<div class="empty"><div class="ic">📅</div>No upcoming events.</div>`;
+  } catch (e) { toast("Could not load dashboard", "error"); }
+}
+
+function openEventModal() {
+  document.getElementById("eventModalTitle").textContent = "Create Event";
+  document.getElementById("evId").value = "";
+  document.getElementById("evName").value = "";
+  document.getElementById("evCategory").innerHTML = categories.map(c => `<option>${c}</option>`).join("");
+  document.getElementById("evOrganizer").value = (currentUser() || {}).full_name || "";
+  document.getElementById("evDate").value = "";
+  document.getElementById("evTime").value = "10:00";
+  document.getElementById("evVenue").innerHTML = venues.map(v => `<option value="${escapeHtml(v.venue_name)}">${escapeHtml(v.venue_name)} — ${escapeHtml(v.city)}</option>`).join("");
+  document.getElementById("evPrice").value = "";
+  document.getElementById("evTickets").value = "";
+  document.getElementById("evDesc").value = "";
+  document.getElementById("evImage").value = "";
+  document.getElementById("eventModal").classList.add("show");
+}
+function closeEventModal() { document.getElementById("eventModal").classList.remove("show"); }
+
+function editEvent(id) {
+  const e = events.find(x => x.event_id === id);
+  if (!e) return;
+  openEventModal();
+  document.getElementById("eventModalTitle").textContent = "Edit Event";
+  document.getElementById("evId").value = e.event_id;
+  document.getElementById("evName").value = e.event_name;
+  document.getElementById("evCategory").value = e.category;
+  document.getElementById("evOrganizer").value = e.organizer_name;
+  document.getElementById("evDate").value = e.event_date;
+  document.getElementById("evTime").value = e.event_time;
+  document.getElementById("evVenue").value = e.venue;
+  document.getElementById("evPrice").value = e.ticket_price;
+  document.getElementById("evTickets").value = e.available_tickets;
+  document.getElementById("evDesc").value = e.description || "";
+  document.getElementById("evImage").value = e.image_url || "";
+}
+
+async function saveEvent() {
+  const btn = document.getElementById("saveEventBtn");
+  btn.disabled = true; btn.textContent = "Saving...";
+  const id = document.getElementById("evId").value;
+  const payload = {
+    event_name: document.getElementById("evName").value,
+    category: document.getElementById("evCategory").value,
+    organizer_name: document.getElementById("evOrganizer").value,
+    event_date: document.getElementById("evDate").value,
+    event_time: document.getElementById("evTime").value,
+    venue: document.getElementById("evVenue").value,
+    ticket_price: document.getElementById("evPrice").value,
+    available_tickets: document.getElementById("evTickets").value,
+    description: document.getElementById("evDesc").value,
+    image_url: document.getElementById("evImage").value,
+  };
+  try {
+    if (id) { await apiPut(`/events/update/${id}/`, payload); toast("Event updated", "success"); }
+    else { await apiPost("/events/add/", payload); toast("Event created", "success"); }
+    closeEventModal(); loadDashboard();
+  } catch (err) {
+    document.getElementById("eventAlert").innerHTML = `<div class="alert alert-error">${err.error || "Save failed"}</div>`;
+  }
+  btn.disabled = false; btn.textContent = "Save Event";
+}
+
+async function deleteEvent(id) {
+  if (!confirm("Delete this event?")) return;
+  try { await apiDelete(`/events/delete/${id}/`); toast("Event deleted", "success"); loadDashboard(); }
+  catch (e) { toast("Delete failed", "error"); }
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

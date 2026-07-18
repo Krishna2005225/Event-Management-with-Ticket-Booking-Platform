@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Book Tickets — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <a href="events.html">Events</a> <span>/</span> <span>Book Tickets</span></div>
+    <h1>Book Your Tickets</h1>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="ticket-stepper">
+      <div class="step active"><div class="dot">1</div> Select seats</div>
+      <div class="line"></div>
+      <div class="step"><div class="dot">2</div> Confirm booking</div>
+      <div class="line"></div>
+      <div class="step"><div class="dot">3</div> Payment</div>
+    </div>
+    <div id="bookingContent"><div class="skeleton" style="height:400px"></div></div>
+  </div>
+</section>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("events");
+const eventId = getQuery("event_id");
+let eventData = null;
+let selectedSeats = [];
+
+async function loadBooking() {
+  if (!requireAuth()) return;
+  if (!eventId) { document.getElementById("bookingContent").innerHTML = `<div class="empty"><div class="ic">❓</div>No event selected.</div>`; return; }
+  try {
+    eventData = await apiGet(`/events/${eventId}/`);
+    const user = currentUser();
+    document.getElementById("bookingContent").innerHTML = `
+      <div class="booking-grid">
+        <div>
+          <div class="info-block">
+            <h3>🎟️ Select Your Seats</h3>
+            <div class="seat-map">
+              <div class="seat-legend">
+                <div class="li"><div class="sw" style="background:var(--neutral-200)"></div> Available</div>
+                <div class="li"><div class="sw" style="background:var(--primary-500)"></div> Selected</div>
+                <div class="li"><div class="sw" style="background:var(--neutral-300)"></div> Taken</div>
+              </div>
+              <div class="seat-stage">STAGE</div>
+              <div class="seat-rows" id="seatRows"></div>
+            </div>
+          </div>
+          <div class="info-block">
+            <h3>👤 Your Details</h3>
+            <div class="form-row">
+              <div class="form-group"><label>Name</label><input class="form-control" id="bkName" value="${escapeHtml(user.full_name)}"></div>
+              <div class="form-group"><label>Booking date</label><input class="form-control" id="bkDate" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="booking-card">
+            <h3>Booking Summary</h3>
+            <div style="margin-bottom:1rem">
+              <div style="font-weight:600;color:var(--neutral-900)">${escapeHtml(eventData.event_name)}</div>
+              <div style="color:var(--neutral-500);font-size:0.9rem">📅 ${formatDate(eventData.event_date)} · ${formatTime(eventData.event_time)}</div>
+              <div style="color:var(--neutral-500);font-size:0.9rem">📍 ${escapeHtml(eventData.venue)}</div>
+            </div>
+            <div class="summary-row"><span>Ticket price</span><span>${formatMoney(eventData.ticket_price)}</span></div>
+            <div class="summary-row"><span>Seats selected</span><span id="seatCount">0</span></div>
+            <div class="summary-row"><span>Number of tickets</span><span id="ticketCount">0</span></div>
+            <div class="summary-row total"><span>Total amount</span><span id="totalAmount">${formatMoney(0)}</span></div>
+            <div class="divider"></div>
+            <button class="btn btn-primary btn-block" id="confirmBtn" onclick="confirmBooking()">Confirm Booking</button>
+            <p style="font-size:0.8rem;color:var(--neutral-400);text-align:center;margin-top:0.8rem">You'll proceed to payment after confirmation</p>
+          </div>
+        </div>
+      </div>`;
+    renderSeats();
+  } catch (e) {
+    document.getElementById("bookingContent").innerHTML = `<div class="empty"><div class="ic">⚠️</div>Could not load event.</div>`;
+  }
+}
+
+function renderSeats() {
+  const rows = ["A", "B", "C", "D", "E", "F", "G", "H"];
+  const cols = 12;
+  // deterministic taken seats based on event id
+  const takenSet = new Set();
+  let h = (eventData.event_id || 1) * 7;
+  for (let i = 0; i < 14; i++) { h = (h * 31 + i) % 1000; const r = rows[h % rows.length]; const c = (h % cols) + 1; takenSet.add(r + c); }
+  const container = document.getElementById("seatRows");
+  container.innerHTML = rows.map(r => {
+    const seats = [];
+    for (let c = 1; c <= cols; c++) {
+      const id = r + c;
+      if (c === 7) seats.push(`<div class="seat aisle"></div>`);
+      const taken = takenSet.has(id);
+      seats.push(`<button class="seat ${taken ? "taken" : ""}" data-seat="${id}" ${taken ? "disabled" : `onclick="toggleSeat('${id}', this)"`} title="${id}"></button>`);
+    }
+    return `<div class="seat-row"><div class="label">${r}</div>${seats.join("")}</div>`;
+  }).join("");
+}
+
+function toggleSeat(id, btn) {
+  if (selectedSeats.includes(id)) {
+    selectedSeats = selectedSeats.filter(s => s !== id);
+    btn.classList.remove("selected");
+  } else {
+    if (selectedSeats.length >= 10) { toast("Max 10 seats per booking", "warning"); return; }
+    selectedSeats.push(id);
+    btn.classList.add("selected");
+  }
+  updateSummary();
+}
+
+function updateSummary() {
+  const count = selectedSeats.length;
+  document.getElementById("seatCount").textContent = selectedSeats.join(", ") || "—";
+  document.getElementById("ticketCount").textContent = count;
+  document.getElementById("totalAmount").textContent = formatMoney(count * eventData.ticket_price);
+}
+
+async function confirmBooking() {
+  if (selectedSeats.length === 0) { toast("Please select at least one seat", "warning"); return; }
+  const btn = document.getElementById("confirmBtn");
+  btn.disabled = true; btn.textContent = "Confirming...";
+  const user = currentUser();
+  try {
+    const booking = await apiPost("/bookings/add/", {
+      user_name: document.getElementById("bkName").value || user.full_name,
+      event_name: eventData.event_name,
+      booking_date: document.getElementById("bkDate").value,
+      number_of_tickets: selectedSeats.length,
+      booking_status: "Confirmed",
+    });
+    // store seat info locally for the ticket
+    localStorage.setItem("ems_seats_" + booking.booking_id, JSON.stringify(selectedSeats));
+    toast("Booking confirmed! Proceeding to payment...", "success");
+    setTimeout(() => window.location.href = `payment.html?booking_id=${booking.booking_id}`, 800);
+  } catch (err) {
+    toast(err.error || "Booking failed", "error");
+    btn.disabled = false; btn.textContent = "Confirm Booking";
+  }
+}
+
+loadBooking();
+</script>
+</body>
+</html>

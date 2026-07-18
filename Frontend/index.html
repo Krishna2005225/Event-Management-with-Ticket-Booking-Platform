@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EventHub — Discover & Book Events</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="container hero-grid">
+    <div>
+      <span class="hero-eyebrow">● Live booking platform 2026</span>
+      <h1>Discover events you'll <span class="grad">love</span>, book tickets in seconds.</h1>
+      <p>From music concerts to tech conferences, comedy nights to cultural festivals — explore, book, and manage your event experiences all in one place.</p>
+      <div class="hero-actions">
+        <a href="events.html" class="btn btn-primary">Browse Events →</a>
+        <a href="register.html" class="btn btn-outline">Create Account</a>
+      </div>
+      <div class="searchbar">
+        <input type="text" id="heroSearch" placeholder="Search events, venues, categories...">
+        <select id="heroCategory">
+          <option value="">All categories</option>
+        </select>
+        <button class="btn btn-primary btn-sm" onclick="heroSearchGo()">Search</button>
+      </div>
+      <div class="hero-stats">
+        <div class="hero-stat"><div class="num" id="statEvents">—</div><div class="lbl">Live events</div></div>
+        <div class="hero-stat"><div class="num" id="statVenues">—</div><div class="lbl">Venues</div></div>
+        <div class="hero-stat"><div class="num" id="statCategories">7</div><div class="lbl">Categories</div></div>
+      </div>
+    </div>
+    <div class="hero-art">
+      <img src="https://images.pexels.com/photos/1763075/pexels-photo-1763075.jpeg?auto=compress&cs=tinysrgb&w=800" alt="Live concert crowd">
+      <div class="card-float">
+        <div class="ic">✓</div>
+        <div><div style="font-weight:700;color:var(--neutral-900)">Instant e-tickets</div><div style="font-size:0.8rem;color:var(--neutral-500)">QR-confirmed booking</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Categories -->
+<section class="section-tight">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Browse by category</div>
+        <h2>Find your kind of event</h2>
+      </div>
+    </div>
+    <div class="cat-row" id="catRow"></div>
+  </div>
+</section>
+
+<!-- Featured events -->
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Featured events</div>
+        <h2>Don't miss out</h2>
+        <p>Handpicked events happening soon across India.</p>
+      </div>
+      <a href="events.html" class="btn btn-ghost">View all →</a>
+    </div>
+    <div id="featuredGrid" class="event-grid">
+      <div class="skeleton" style="height:340px"></div>
+      <div class="skeleton" style="height:340px"></div>
+      <div class="skeleton" style="height:340px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- How it works -->
+<section class="section-tight" style="background:var(--neutral-50)">
+  <div class="container">
+    <div class="section-head" style="justify-content:center;text-align:center">
+      <div><div class="eyebrow">How it works</div><h2>Book in 3 simple steps</h2></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2rem" class="steps-grid">
+      <div style="text-align:center;padding:1.5rem">
+        <div style="width:64px;height:64px;border-radius:16px;background:var(--primary-50);color:var(--primary-600);display:grid;place-items:center;font-size:1.8rem;margin:0 auto 1rem">🔍</div>
+        <h3>Discover</h3>
+        <p>Browse events by category, date, or venue and find exactly what excites you.</p>
+      </div>
+      <div style="text-align:center;padding:1.5rem">
+        <div style="width:64px;height:64px;border-radius:16px;background:var(--accent-100);color:var(--accent-600);display:grid;place-items:center;font-size:1.8rem;margin:0 auto 1rem">🎟️</div>
+        <h3>Book</h3>
+        <p>Select your seats, confirm tickets, and pay securely with UPI, cards, or wallets.</p>
+      </div>
+      <div style="text-align:center;padding:1.5rem">
+        <div style="width:64px;height:64px;border-radius:16px;background:var(--success-100);color:var(--success-600);display:grid;place-items:center;font-size:1.8rem;margin:0 auto 1rem">📱</div>
+        <h3>Enjoy</h3>
+        <p>Get instant QR e-tickets, track bookings, and enjoy your event hassle-free.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("home");
+
+async function loadHome() {
+  try {
+    const [events, venues, categories] = await Promise.all([
+      apiGet("/events/"),
+      apiGet("/venues/"),
+      apiGet("/events/categories/"),
+    ]);
+    document.getElementById("statEvents").textContent = events.length;
+    document.getElementById("statVenues").textContent = venues.length;
+    const catSel = document.getElementById("heroCategory");
+    categories.forEach(c => { const o = document.createElement("option"); o.value = c; o.textContent = c; catSel.appendChild(o); });
+    const catRow = document.getElementById("catRow");
+    const catIcons = {"Music Concert":"🎵","Workshop":"🛠️","Conference":"🎤","Seminar":"📚","Sports":"🏏","Cultural Event":"🪔","Comedy Show":"😂"};
+    catRow.innerHTML = categories.map(c =>
+      `<a href="events.html?category=${encodeURIComponent(c)}" class="cat-pill">${catIcons[c]||"🎟️"} ${c}</a>`).join("");
+    const featured = events.slice(0, 6);
+    document.getElementById("featuredGrid").innerHTML = featured.map(eventCardHtml).join("") ||
+      `<div class="empty"><div class="ic">🎟️</div>No events yet. Check back soon!</div>`;
+  } catch (e) {
+    document.getElementById("featuredGrid").innerHTML = `<div class="empty"><div class="ic">⚠️</div>Could not load events. Is the backend running?</div>`;
+  }
+}
+
+function eventCardHtml(e) {
+  const img = e.image_url || placeholderImg(e.event_id);
+  return `
+  <article class="event-card">
+    <div class="poster">
+      <img src="${img}" alt="${escapeHtml(e.event_name)}" loading="lazy">
+      <span class="cat-badge">${escapeHtml(e.category)}</span>
+      <span class="price-badge">${formatMoney(e.ticket_price)}</span>
+    </div>
+    <div class="body">
+      <h3>${escapeHtml(e.event_name)}</h3>
+      <div class="meta">
+        <div class="row">📅 ${formatDate(e.event_date)} · ${formatTime(e.event_time)}</div>
+        <div class="row">📍 ${escapeHtml(e.venue)}</div>
+      </div>
+      <div class="tickets-left">${e.available_tickets} tickets left</div>
+      <div class="actions">
+        <a href="event_details.html?id=${e.event_id}" class="btn btn-ghost btn-sm">Details</a>
+        <a href="booking.html?event_id=${e.event_id}" class="btn btn-primary btn-sm">Book Now</a>
+      </div>
+    </div>
+  </article>`;
+}
+
+function heroSearchGo() {
+  const q = document.getElementById("heroSearch").value;
+  const c = document.getElementById("heroCategory").value;
+  const params = new URLSearchParams();
+  if (q) params.set("search", q);
+  if (c) params.set("category", c);
+  window.location.href = "events.html?" + params.toString();
+}
+
+loadHome();
+</script>
+</body>
+</html>

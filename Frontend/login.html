@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<div class="auth-wrap">
+  <div class="auth-art">
+    <h2>Welcome back to EventHub</h2>
+    <p>Log in to manage your bookings, view your ticket history, and discover new events tailored to your interests.</p>
+    <ul>
+      <li><span class="tick">✓</span> Track all your bookings in one place</li>
+      <li><span class="tick">✓</span> Get instant QR e-tickets on confirmation</li>
+      <li><span class="tick">✓</span> Receive event reminders and updates</li>
+      <li><span class="tick">✓</span> Secure payments with multiple options</li>
+    </ul>
+  </div>
+  <div class="auth-form-wrap">
+    <div class="auth-card">
+      <h2>Log in to your account</h2>
+      <p class="sub">Enter your credentials to access your dashboard.</p>
+      <div id="alertBox"></div>
+      <form id="loginForm" onsubmit="return doLogin(event)">
+        <div class="form-group">
+          <label for="email">Email address</label>
+          <input type="email" id="email" class="form-control" placeholder="you@example.com" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" class="form-control" placeholder="••••••••" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Log In</button>
+      </form>
+      <p style="margin-top:1.5rem;text-align:center;color:var(--neutral-500)">New to EventHub? <a href="register.html">Create an account</a></p>
+      <div style="margin-top:1rem;padding:1rem;background:var(--primary-50);border-radius:12px;font-size:0.85rem;color:var(--neutral-600)">
+        <strong>Demo account:</strong> rahul@gmail.com / rahul123
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="script.js"></script>
+<script>
+mountCommon("");
+async function doLogin(e) {
+  e.preventDefault();
+  const btn = document.getElementById("loginBtn");
+  btn.disabled = true; btn.textContent = "Logging in...";
+  const alertBox = document.getElementById("alertBox");
+  try {
+    const user = await apiPost("/users/login/", {
+      email: document.getElementById("email").value,
+      password: document.getElementById("password").value,
+    });
+    saveUser(user);
+    toast("Welcome back, " + user.full_name.split(" ")[0] + "!", "success");
+    setTimeout(() => window.location.href = "user_dashboard.html", 700);
+  } catch (err) {
+    alertBox.innerHTML = `<div class="alert alert-error">✕ ${err.error || "Invalid credentials"}</div>`;
+    btn.disabled = false; btn.textContent = "Log In";
+  }
+  return false;
+}
+</script>
+</body>
+</html>

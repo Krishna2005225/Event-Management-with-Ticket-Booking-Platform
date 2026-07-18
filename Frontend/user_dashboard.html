@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>User Dashboard — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Dashboard</span></div>
+    <h1 id="welcomeTitle">My Dashboard</h1>
+    <p>Track your bookings, payments, and upcoming events.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="dash-grid">
+      <div class="dash-side">
+        <div class="item active" onclick="location.href='user_dashboard.html'"><div class="ic">📊</div> Overview</div>
+        <div class="item" onclick="location.href='booking_history.html'"><div class="ic">🎟️</div> My Bookings</div>
+        <div class="item" onclick="location.href='events.html'"><div class="ic">🔍</div> Browse Events</div>
+        <div class="item" onclick="location.href='organizer_dashboard.html'"><div class="ic">🎤</div> Organizer View</div>
+        <div class="item" onclick="logout()"><div class="ic">🚪</div> Logout</div>
+      </div>
+      <div>
+        <div class="stat-grid" id="statGrid"></div>
+
+        <div class="section-head" style="margin-top:1rem"><div><div class="eyebrow">Coming up</div><h2>Upcoming Events</h2></div></div>
+        <div id="upcomingGrid" class="event-grid" style="margin-bottom:2rem"></div>
+
+        <div class="section-head"><div><div class="eyebrow">History</div><h2>Recent Bookings</h2></div><a href="booking_history.html" class="btn btn-ghost">View all →</a></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Booking</th><th>Event</th><th>Date</th><th>Tickets</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody id="bookingTable"></tbody>
+          </table>
+        </div>
+
+        <div class="section-head" style="margin-top:2rem"><div><div class="eyebrow">Transactions</div><h2>Payment History</h2></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Payment ID</th><th>Booking</th><th>Amount</th><th>Method</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody id="paymentTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("");
+async function loadDashboard() {
+  if (!requireAuth()) return;
+  const user = currentUser();
+  document.getElementById("welcomeTitle").textContent = `Welcome, ${user.full_name.split(" ")[0]}!`;
+  try {
+    const data = await apiGet("/dashboard/user/", { user_name: user.full_name });
+    document.getElementById("statGrid").innerHTML = `
+      <div class="stat-card primary"><div class="ic">🎟️</div><div class="num">${data.total_bookings}</div><div class="lbl">Total Bookings</div></div>
+      <div class="stat-card accent"><div class="ic">📅</div><div class="num">${data.upcoming_events.length}</div><div class="lbl">Upcoming Events</div></div>
+      <div class="stat-card success"><div class="ic">✅</div><div class="num">${data.booking_history.filter(b=>b.booking_status==="Confirmed").length}</div><div class="lbl">Confirmed</div></div>
+      <div class="stat-card warning"><div class="ic">💳</div><div class="num">${formatMoney(data.payment_history.filter(p=>p.payment_status==="Success").reduce((s,p)=>s+p.amount,0))}</div><div class="lbl">Total Spent</div></div>`;
+    document.getElementById("upcomingGrid").innerHTML = data.upcoming_events.length ? data.upcoming_events.map(e => {
+      const img = e.image_url || placeholderImg(e.event_id);
+      return `<article class="event-card"><div class="poster"><img src="${img}" alt="${escapeHtml(e.event_name)}"><span class="cat-badge">${escapeHtml(e.category)}</span></div><div class="body"><h3>${escapeHtml(e.event_name)}</h3><div class="meta"><div class="row">📅 ${formatDate(e.event_date)} · ${formatTime(e.event_time)}</div><div class="row">📍 ${escapeHtml(e.venue)}</div></div><div class="actions"><a href="event_details.html?id=${e.event_id}" class="btn btn-ghost btn-sm">Details</a><a href="booking.html?event_id=${e.event_id}" class="btn btn-primary btn-sm">Book</a></div></div></article>`;
+    }).join("") : `<div class="empty"><div class="ic">📅</div>No upcoming events.</div>`;
+    document.getElementById("bookingTable").innerHTML = data.booking_history.length ? data.booking_history.map(b => `
+      <tr><td>#${b.booking_id}</td><td>${escapeHtml(b.event_name)}</td><td>${formatDate(b.booking_date)}</td><td>${b.number_of_tickets}</td><td>${formatMoney(b.total_amount)}</td><td>${b.booking_status === "Confirmed" ? `<span class="badge badge-success">Confirmed</span>` : b.booking_status === "Cancelled" ? `<span class="badge badge-error">Cancelled</span>` : `<span class="badge badge-warning">Pending</span>`}</td></tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--neutral-500)">No bookings yet</td></tr>`;
+    document.getElementById("paymentTable").innerHTML = data.payment_history.length ? data.payment_history.map(p => `
+      <tr><td>#${p.payment_id}</td><td>#${p.booking_id}</td><td>${formatMoney(p.amount)}</td><td>${escapeHtml(p.payment_method)}</td><td>${p.payment_status === "Success" ? `<span class="badge badge-success">Success</span>` : p.payment_status === "Pending" ? `<span class="badge badge-warning">Pending</span>` : `<span class="badge badge-error">Failed</span>`}</td><td>${formatDate(p.payment_date)}</td></tr>`).join("") : `<tr><td colspan="6" style="text-align:center;color:var(--neutral-500)">No payments yet</td></tr>`;
+  } catch (e) {
+    toast("Could not load dashboard", "error");
+  }
+}
+loadDashboard();
+</script>
+</body>
+</html>

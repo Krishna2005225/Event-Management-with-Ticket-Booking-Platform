@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Event Details — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <a href="events.html">Events</a> <span>/</span> <span id="bcTitle">Details</span></div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div id="detailContent">
+      <div class="skeleton" style="height:380px;width:100%"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Reviews section -->
+<section class="section-tight" style="background:var(--neutral-50)">
+  <div class="container">
+    <div class="section-head">
+      <div><div class="eyebrow">Community</div><h2>Reviews & Ratings</h2></div>
+      <button class="btn btn-outline" onclick="openReviewModal()">Write a Review</button>
+    </div>
+    <div id="reviewsList"></div>
+  </div>
+</section>
+
+<!-- Review modal -->
+<div class="modal-overlay" id="reviewModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Write a Review</h3><button class="modal-close" onclick="closeReviewModal()">×</button></div>
+    <div class="modal-body">
+      <div id="reviewAlert"></div>
+      <div class="form-group">
+        <label>Your rating</label>
+        <div class="rating-input" id="ratingInput">
+          <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span><span data-v="4">★</span><span data-v="5">★</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="reviewText">Your review</label>
+        <textarea id="reviewText" class="form-control" placeholder="Share your experience..."></textarea>
+      </div>
+      <button class="btn btn-primary btn-block" onclick="submitReview()">Submit Review</button>
+    </div>
+  </div>
+</div>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("events");
+const eventId = getQuery("id");
+let eventData = null;
+let selectedRating = 5;
+
+async function loadDetail() {
+  if (!eventId) { document.getElementById("detailContent").innerHTML = `<div class="empty"><div class="ic">❓</div>No event selected.</div>`; return; }
+  try {
+    eventData = await apiGet(`/events/${eventId}/`);
+    document.getElementById("bcTitle").textContent = eventData.event_name;
+    document.title = eventData.event_name + " — EventHub";
+    const img = eventData.image_url || placeholderImg(eventData.event_id);
+    document.getElementById("detailContent").innerHTML = `
+      <div class="detail-grid">
+        <div>
+          <div class="detail-poster"><img src="${img}" alt="${escapeHtml(eventData.event_name)}"></div>
+          <div class="detail-body">
+            <span class="badge badge-primary">${escapeHtml(eventData.category)}</span>
+            <h2>${escapeHtml(eventData.event_name)}</h2>
+            <p>${escapeHtml(eventData.description || "An exciting event awaits you. Book your tickets now to secure your spot.")}</p>
+            <div class="detail-meta">
+              <div class="item"><div class="ic">📅</div><div><div class="lbl">Date</div><div class="val">${formatDate(eventData.event_date)}</div></div></div>
+              <div class="item"><div class="ic">⏰</div><div><div class="lbl">Time</div><div class="val">${formatTime(eventData.event_time)}</div></div></div>
+              <div class="item"><div class="ic">📍</div><div><div class="lbl">Venue</div><div class="val">${escapeHtml(eventData.venue)}</div></div></div>
+              <div class="item"><div class="ic">🎤</div><div><div class="lbl">Organizer</div><div class="val">${escapeHtml(eventData.organizer_name)}</div></div></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="booking-card">
+            <h3>Book Your Ticket</h3>
+            <div class="price">${formatMoney(eventData.ticket_price)}</div>
+            <div class="avail">${eventData.available_tickets} tickets available</div>
+            <div class="divider"></div>
+            <a href="booking.html?event_id=${eventData.event_id}" class="btn btn-accent btn-block">Book Now</a>
+            <a href="events.html" class="btn btn-ghost btn-block" style="margin-top:0.5rem">Back to Events</a>
+          </div>
+        </div>
+      </div>`;
+    loadReviews();
+  } catch (e) {
+    document.getElementById("detailContent").innerHTML = `<div class="empty"><div class="ic">⚠️</div>Event not found.</div>`;
+  }
+}
+
+// Reviews stored in localStorage (bonus feature)
+function reviewsKey() { return "ems_reviews_" + eventId; }
+function loadReviews() {
+  const reviews = JSON.parse(localStorage.getItem(reviewsKey()) || "[]");
+  const list = document.getElementById("reviewsList");
+  if (reviews.length === 0) {
+    list.innerHTML = `<div class="empty"><div class="ic">💬</div>No reviews yet. Be the first to review!</div>`;
+    return;
+  }
+  const avg = (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1);
+  list.innerHTML = `<div style="margin-bottom:1.5rem;display:flex;align-items:center;gap:1rem">
+      <div style="font-family:var(--font-display);font-size:2.5rem;font-weight:700;color:var(--neutral-900)">${avg}</div>
+      <div><div class="stars">${"★".repeat(Math.round(avg))}${"☆".repeat(5 - Math.round(avg))}</div>
+      <div style="color:var(--neutral-500);font-size:0.9rem">${reviews.length} review${reviews.length !== 1 ? "s" : ""}</div></div>
+    </div>` +
+    reviews.map(r => `
+      <div class="review-card" style="margin-bottom:1rem">
+        <div class="head"><div class="who">${escapeHtml(r.name)}</div><div class="stars">${"★".repeat(r.rating)}${"☆".repeat(5-r.rating)}</div></div>
+        <p>${escapeHtml(r.text)}</p>
+        <div style="font-size:0.8rem;color:var(--neutral-400);margin-top:0.5rem">${r.date}</div>
+      </div>`).join("");
+}
+
+function openReviewModal() {
+  if (!requireAuth()) return;
+  document.getElementById("reviewModal").classList.add("show");
+  selectedRating = 5;
+  paintStars();
+}
+function closeReviewModal() { document.getElementById("reviewModal").classList.remove("show"); }
+function paintStars() {
+  document.querySelectorAll("#ratingInput span").forEach(s => s.classList.toggle("active", parseInt(s.dataset.v) <= selectedRating));
+}
+document.querySelectorAll("#ratingInput span").forEach(s => s.addEventListener("click", () => { selectedRating = parseInt(s.dataset.v); paintStars(); }));
+
+function submitReview() {
+  const text = document.getElementById("reviewText").value.trim();
+  if (!text) { document.getElementById("reviewAlert").innerHTML = `<div class="alert alert-error">Please write your review.</div>`; return; }
+  const user = currentUser();
+  const reviews = JSON.parse(localStorage.getItem(reviewsKey()) || "[]");
+  reviews.unshift({ name: user.full_name, rating: selectedRating, text, date: new Date().toLocaleDateString() });
+  localStorage.setItem(reviewsKey(), JSON.stringify(reviews));
+  document.getElementById("reviewText").value = "";
+  document.getElementById("reviewAlert").innerHTML = "";
+  closeReviewModal();
+  loadReviews();
+  toast("Review submitted!", "success");
+}
+
+loadDetail();
+</script>
+</body>
+</html>

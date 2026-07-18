@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment — EventHub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="nav-mount"></div>
+
+<section class="page-head">
+  <div class="container">
+    <div class="breadcrumb"><a href="index.html">Home</a> <span>/</span> <span>Payment</span></div>
+    <h1>Complete Your Payment</h1>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="ticket-stepper">
+      <div class="step done"><div class="dot">✓</div> Select seats</div>
+      <div class="line"></div>
+      <div class="step done"><div class="dot">✓</div> Confirm booking</div>
+      <div class="line"></div>
+      <div class="step active"><div class="dot">3</div> Payment</div>
+    </div>
+    <div id="payContent"><div class="skeleton" style="height:400px"></div></div>
+  </div>
+</section>
+
+<!-- Success modal with QR ticket -->
+<div class="modal-overlay" id="successModal">
+  <div class="modal">
+    <div class="modal-head"><h3>Payment Successful</h3><button class="modal-close" onclick="goToHistory()">×</button></div>
+    <div class="modal-body" id="successBody"></div>
+  </div>
+</div>
+
+<div id="footer-mount"></div>
+<script src="script.js"></script>
+<script>
+mountCommon("");
+const bookingId = getQuery("booking_id");
+let bookingData = null;
+let selectedMethod = "UPI";
+
+async function loadPayment() {
+  if (!requireAuth()) return;
+  if (!bookingId) { document.getElementById("payContent").innerHTML = `<div class="empty"><div class="ic">❓</div>No booking found.</div>`; return; }
+  try {
+    const bookings = await apiGet("/bookings/");
+    bookingData = bookings.find(b => String(b.booking_id) === String(bookingId));
+    if (!bookingData) { document.getElementById("payContent").innerHTML = `<div class="empty"><div class="ic">❓</div>Booking not found.</div>`; return; }
+    const methods = [
+      { id: "UPI", icon: "📱", name: "UPI" },
+      { id: "Credit Card", icon: "💳", name: "Credit Card" },
+      { id: "Debit Card", icon: "💳", name: "Debit Card" },
+      { id: "Net Banking", icon: "🏦", name: "Net Banking" },
+      { id: "Wallet", icon: "👛", name: "Wallet" },
+    ];
+    document.getElementById("payContent").innerHTML = `
+      <div class="booking-grid">
+        <div>
+          <div class="info-block">
+            <h3>💳 Payment Method</h3>
+            <div class="pay-methods" id="payMethods">
+              ${methods.map(m => `<div class="pay-method ${m.id === selectedMethod ? "selected" : ""}" data-method="${m.id}" onclick="selectMethod('${m.id}', this)"><div class="ic">${m.icon}</div><div class="nm">${m.name}</div></div>`).join("")}
+            </div>
+            <div id="methodFields"></div>
+          </div>
+        </div>
+        <div>
+          <div class="booking-card">
+            <h3>Order Summary</h3>
+            <div style="margin-bottom:1rem">
+              <div style="font-weight:600;color:var(--neutral-900)">${escapeHtml(bookingData.event_name)}</div>
+              <div style="color:var(--neutral-500);font-size:0.9rem">Booking ID: #${bookingData.booking_id}</div>
+              <div style="color:var(--neutral-500);font-size:0.9rem">👤 ${escapeHtml(bookingData.user_name)}</div>
+            </div>
+            <div class="summary-row"><span>Tickets</span><span>${bookingData.number_of_tickets}</span></div>
+            <div class="summary-row"><span>Booking date</span><span>${formatDate(bookingData.booking_date)}</span></div>
+            <div class="summary-row"><span>Status</span><span class="badge badge-warning">${bookingData.booking_status}</span></div>
+            <div class="summary-row total"><span>Amount to pay</span><span>${formatMoney(bookingData.total_amount)}</span></div>
+            <div class="divider"></div>
+            <button class="btn btn-accent btn-block" id="payBtn" onclick="processPayment()">Pay ${formatMoney(bookingData.total_amount)}</button>
+            <p style="font-size:0.8rem;color:var(--neutral-400);text-align:center;margin-top:0.8rem">🔒 Secured payment · 256-bit encryption</p>
+          </div>
+        </div>
+      </div>`;
+    renderMethodFields();
+  } catch (e) {
+    document.getElementById("payContent").innerHTML = `<div class="empty"><div class="ic">⚠️</div>Could not load booking.</div>`;
+  }
+}
+
+function selectMethod(id, el) {
+  selectedMethod = id;
+  document.querySelectorAll(".pay-method").forEach(m => m.classList.toggle("selected", m.dataset.method === id));
+  renderMethodFields();
+}
+
+function renderMethodFields() {
+  const fields = {
+    "UPI": `<div class="form-group"><label>UPI ID</label><input class="form-control" placeholder="yourname@upi" value="rahul@paytm"></div>`,
+    "Credit Card": `<div class="form-row"><div class="form-group"><label>Card number</label><input class="form-control" placeholder="4111 1111 1111 1111" value="4111 1111 1111 1111"></div><div class="form-group"><label>CVV</label><input class="form-control" placeholder="123" value="123"></div></div><div class="form-group"><label>Expiry</label><input class="form-control" placeholder="MM/YY" value="12/28"></div>`,
+    "Debit Card": `<div class="form-row"><div class="form-group"><label>Card number</label><input class="form-control" placeholder="4111 1111 1111 1111" value="4111 1111 1111 1111"></div><div class="form-group"><label>CVV</label><input class="form-control" placeholder="123" value="123"></div></div><div class="form-group"><label>Expiry</label><input class="form-control" placeholder="MM/YY" value="12/28"></div>`,
+    "Net Banking": `<div class="form-group"><label>Bank</label><select class="form-control"><option>HDFC Bank</option><option>State Bank of India</option><option>ICICI Bank</option><option>Axis Bank</option></select></div>`,
+    "Wallet": `<div class="form-group"><label>Wallet</label><select class="form-control"><option>Paytm Wallet</option><option>PhonePe Wallet</option><option>Amazon Pay</option></select></div>`,
+  };
+  document.getElementById("methodFields").innerHTML = fields[selectedMethod] || "";
+}
+
+async function processPayment() {
+  const btn = document.getElementById("payBtn");
+  btn.disabled = true; btn.textContent = "Processing...";
+  try {
+    const payment = await apiPost("/payments/add/", {
+      booking_id: bookingData.booking_id,
+      user_name: bookingData.user_name,
+      amount: bookingData.total_amount,
+      payment_method: selectedMethod,
+      payment_status: "Success",
+    });
+    // mark booking confirmed
+    await apiPut(`/bookings/update/${bookingData.booking_id}/`, { booking_status: "Confirmed" });
+    showSuccessTicket(payment);
+  } catch (err) {
+    toast(err.error || "Payment failed", "error");
+    btn.disabled = false; btn.textContent = `Pay ${formatMoney(bookingData.total_amount)}`;
+  }
+}
+
+function showSuccessTicket(payment) {
+  const seats = JSON.parse(localStorage.getItem("ems_seats_" + bookingData.booking_id) || "[]");
+  const qrText = `EVENTHUB|${bookingData.booking_id}|${bookingData.event_name}|${bookingData.user_name}|${bookingData.number_of_tickets}`;
+  document.getElementById("successBody").innerHTML = `
+    <div class="alert alert-success">✓ Payment of ${formatMoney(payment.amount)} successful via ${payment.payment_method}</div>
+    <div class="ticket-card">
+      <div class="top">
+        <span class="badge badge-success" style="background:rgba(255,255,255,0.2);color:#fff">Confirmed</span>
+        <h3 style="margin-top:0.5rem">${escapeHtml(bookingData.event_name)}</h3>
+        <p>Booking #${bookingData.booking_id} · ${bookingData.number_of_tickets} ticket${bookingData.number_of_tickets !== 1 ? "s" : ""}</p>
+      </div>
+      <div class="notch"><div class="divider-line"></div></div>
+      <div class="qr">${generateQrSvg(qrText, 160)}</div>
+      <div style="text-align:center;padding:0 1.5rem 1.5rem">
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Name</span><strong>${escapeHtml(bookingData.user_name)}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Date</span><strong>${formatDate(bookingData.booking_date)}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Seats</span><strong>${seats.join(", ") || "N/A"}</strong></div>
+        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;font-size:0.85rem"><span style="color:var(--neutral-500)">Txn ID</span><strong>${payment.transaction_id}</strong></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:0.5rem;margin-top:1.5rem">
+      <button class="btn btn-ghost btn-block" onclick="goToHistory()">View Bookings</button>
+      <button class="btn btn-primary btn-block" onclick="window.location.href='events.html'">Browse More</button>
+    </div>`;
+  document.getElementById("successModal").classList.add("show");
+}
+
+function goToHistory() { window.location.href = "booking_history.html"; }
+
+loadPayment();
+</script>
+</body>
+</html>
